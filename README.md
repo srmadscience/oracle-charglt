@@ -105,7 +105,7 @@ The `oracle_remove_db.sql` cleanup script works for both versions.
 
 ## Commit mode
 
-Each DML stored procedure (`DelUser`, `GetAndLockUser`, `UpdateLockedUser`, `UpsertUser`, `AddCredit`, `ReportQuotaUsage`) issues a commit at the end of every successful write path. Two variants are provided:
+Each DML stored procedure (`DelUser`, `GetAndLockUser`, `UpdateLockedUser`, `UpsertUser`, `AddCredit`, `ReportQuotaUsage`) issues a commit at the end of every successful write path. `UpsertUser`, `AddCredit` and `ReportQuotaUsage` also commit on the paths that change nothing (status 46, transaction already happened, and 50, user does not exist), to release the user row lock they take first. Two variants are provided:
 
 | File suffix | Commit statement | Behaviour |
 |---|---|---|
@@ -138,6 +138,17 @@ Example — run against 100,000 users at 10 tpms for 120 seconds, printing globa
 10.13.1.101 100000 10 120 30 charglt charglt 0
 ```
 
+The reported TPS counts only calls sent to the database. By default a user's calls always go to the same worker,
+and a user who already has a call in flight is skipped (and counted as skipped), so two calls for one user never
+overlap. Set `CHARGLT_SAME_USER_CONCURRENCY=true` to send each call to any worker without skipping, so calls for
+the same user run at the same time and wait on its row lock. For measurements of the lock's cost at 10,000 down
+to 10 users on Databricks Lakebase, see
+[lakebase-charglt](https://github.com/srmadscience/lakebase-charglt#many-calls-for-the-same-user-at-once).
+
+Until November 2026 the transaction and Key-Value benchmarks sent every request to the same worker, whatever
+`workercount` was set to, and the transaction benchmark's TPS also counted skipped calls; results from before then
+aren't comparable.
+
 ### Key-Value store benchmark — ChargingDemoKVStore
 
 ```
@@ -160,6 +171,7 @@ hostname usercount tpms username password
 * `user_table.user_json_object` is stored as `CLOB IS JSON` (19c) or native `JSON` type (21c+), selected by the DDL path used at install time.
 * `user_json_cardid` is a regular `NUMBER(19)` column in 19c mode, updated by stored procedures on every write. In 21c+ mode it is a virtual generated column computed automatically from `$.loyaltySchemeNumber`. Both modes create an index on this column.
 * All stored procedures are Oracle PL/SQL. Status-returning procedures use `OUT NUMBER` / `OUT VARCHAR2` parameters. Multi-row procedures (`GetUser`, `GetUsersWithMultipleSessions`, `showTransactions`) return a `SYS_REFCURSOR`. Java calls all procedures via `CallableStatement`.
+* `ReportQuotaUsage`, `AddCredit` and `UpsertUser` lock the user's row with `SELECT ... FOR UPDATE` before reading anything, so calls for one user run in turn. Without it, each statement reads its own consistent snapshot with nothing held, and concurrent calls for one user can over-allocate credit or miss the duplicate-transaction check.
 * Kafka integration is stubbed as a no-op `SendToKafka` procedure. Oracle has no equivalent to `pg_notify`; see `ddl/oracle_send_to_kafka.sql` for alternatives using an outbox table or Oracle Advanced Queuing (DBMS_AQ).
 
 ## Removing the schema

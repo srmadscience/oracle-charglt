@@ -141,7 +141,9 @@ CREATE OR REPLACE PROCEDURE UpsertUser(
   l_found_txn_id  VARCHAR2(128);
 BEGIN
   BEGIN
-    SELECT userid INTO l_found_userid FROM user_table WHERE userid = p_userid;
+    -- Lock the user row first, so calls for one user run in turn and the duplicate
+    -- check below can't miss a concurrent call with the same p_txnId.
+    SELECT userid INTO l_found_userid FROM user_table WHERE userid = p_userid FOR UPDATE;
   EXCEPTION
     WHEN NO_DATA_FOUND THEN l_found_userid := NULL;
   END;
@@ -157,6 +159,7 @@ BEGIN
   IF l_found_txn_id IS NOT NULL AND l_found_txn_id = p_txnId THEN
     p_status_byte   := 46;
     p_status_string := 'Txn ' || p_txnId || ' already happened';
+    COMMIT;  -- release the user row lock
   ELSE
     IF l_found_userid IS NOT NULL THEN
       UPDATE user_table
@@ -194,7 +197,9 @@ CREATE OR REPLACE PROCEDURE AddCredit(
   l_found_txn_id VARCHAR2(128);
 BEGIN
   BEGIN
-    SELECT userid INTO l_found_userid FROM user_table WHERE userid = p_userid;
+    -- Lock the user row first, so calls for one user run in turn and the duplicate
+    -- check below can't miss a concurrent call with the same p_txnId.
+    SELECT userid INTO l_found_userid FROM user_table WHERE userid = p_userid FOR UPDATE;
   EXCEPTION
     WHEN NO_DATA_FOUND THEN l_found_userid := NULL;
   END;
@@ -210,6 +215,7 @@ BEGIN
   IF l_found_txn_id = p_txnId THEN
     p_status_byte   := 46;
     p_status_string := 'Txn ' || p_txnId || ' already happened';
+    COMMIT;  -- release the user row lock
   ELSE
     IF l_found_userid IS NOT NULL THEN
       UPDATE user_table
@@ -232,6 +238,7 @@ BEGIN
     ELSE
       p_status_byte   := 50;
       p_status_string := 'User ' || p_userid || ' does not exist';
+      COMMIT;  -- release the user row lock
     END IF;
   END IF;
 END AddCredit;
@@ -258,10 +265,14 @@ BEGIN
   l_amount_spent := p_units_used * -1;
 
   BEGIN
+    -- Lock the user row so calls for one user (ReportQuotaUsage, AddCredit or UpsertUser)
+    -- run one at a time. Each later statement then reads the state the previous call
+    -- committed: without the lock, concurrent calls could over-allocate credit.
     SELECT userid, user_balance
     INTO l_found_userid, l_balance
     FROM user_table
-    WHERE userid = p_userid;
+    WHERE userid = p_userid
+    FOR UPDATE;
   EXCEPTION
     WHEN NO_DATA_FOUND THEN l_found_userid := NULL;
   END;
@@ -282,6 +293,7 @@ BEGIN
   IF l_found_txn_id = p_txnId THEN
     p_status_byte   := 46;
     p_status_string := 'Txn ' || p_txnId || ' already happened';
+    COMMIT;  -- release the user row lock
   ELSE
     IF l_found_userid IS NOT NULL THEN
       DELETE FROM user_usage_table WHERE userid = p_userid AND sessionid = p_sessionid;
@@ -326,6 +338,7 @@ BEGIN
     ELSE
       p_status_byte   := 50;
       p_status_string := 'User ' || p_userid || ' does not exist';
+      COMMIT;  -- release the user row lock
     END IF;
   END IF;
 END ReportQuotaUsage;
