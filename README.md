@@ -91,7 +91,7 @@ Connection details and schema version are set via environment variables:
 | `ORA_HOST` | first CLI argument | Oracle Database hostname |
 | `ORA_USER` | CLI argument | Database user |
 | `ORA_PASSWORD` | CLI argument | Database password |
-| `ORA_SERVICE` | `FREEPDB1` | Oracle service name (use `XE` for Express Edition, or your PDB/service name) |
+| `ORA_SERVICE` | `MYPDB` | Oracle service name: `FREEPDB1` for Oracle Database Free, `XE` for Express Edition, or your PDB/service name |
 | `ORA_VERSION` | `19` | Schema version mode: `19` for Oracle 19c+, `21` for Oracle 21c+ |
 
 Port is always **1521**. The JDBC URL format used is `jdbc:oracle:thin:@//host:1521/service`.
