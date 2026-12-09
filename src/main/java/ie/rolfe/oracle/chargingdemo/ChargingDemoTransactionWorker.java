@@ -32,10 +32,14 @@ public class ChargingDemoTransactionWorker extends BaseChargingDemo implements R
             CallableStatement cs1 = mainConnection.prepareCall(CALL_ADD_CREDIT);
             cs1.registerOutParameter(4, Types.INTEGER);
             cs1.registerOutParameter(5, Types.VARCHAR);
+            cs1.registerOutParameter(ADD_CREDIT_SPENDABLE, Types.BIGINT);
+            cs1.registerOutParameter(ADD_CREDIT_SPENDABLE + 1, Types.BIGINT);
             addCredit = cs1;
             CallableStatement cs2 = mainConnection.prepareCall(CALL_REPORT_QUOTA_USAGE);
             cs2.registerOutParameter(6, Types.INTEGER);
             cs2.registerOutParameter(7, Types.VARCHAR);
+            cs2.registerOutParameter(REPORT_USAGE_SPENDABLE, Types.BIGINT);
+            cs2.registerOutParameter(REPORT_USAGE_SPENDABLE + 1, Types.BIGINT);
             reportUsage = cs2;
         } catch (Exception e) {
             throw new RuntimeException(e);

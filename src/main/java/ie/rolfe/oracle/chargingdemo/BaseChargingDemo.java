@@ -33,8 +33,11 @@ public abstract class BaseChargingDemo {
 
     public static final long GENERIC_QUERY_USER_ID = 42;
     public static final int HISTOGRAM_SIZE_MS = 1000000;
-    public static final String CALL_ADD_CREDIT = "{call AddCredit(?,?,?,?,?)}";
-    public static final String CALL_REPORT_QUOTA_USAGE = "{call ReportQuotaUsage(?,?,?,?,?,?,?)}";
+    public static final String CALL_ADD_CREDIT = "{call AddCredit(?,?,?,?,?,?,?)}";
+    // Positions of the p_spendable_balance OUT parameters; p_currently_reserved follows each
+    static final int ADD_CREDIT_SPENDABLE = 6;
+    static final int REPORT_USAGE_SPENDABLE = 8;
+    public static final String CALL_REPORT_QUOTA_USAGE = "{call ReportQuotaUsage(?,?,?,?,?,?,?,?,?)}";
 
 
     public static final String REPORT_QUOTA_USAGE = "ReportQuotaUsage";
@@ -690,9 +693,13 @@ public abstract class BaseChargingDemo {
             addCredit = mainConnection.prepareCall(CALL_ADD_CREDIT);
             addCredit.registerOutParameter(4, Types.INTEGER);
             addCredit.registerOutParameter(5, Types.VARCHAR);
+            addCredit.registerOutParameter(ADD_CREDIT_SPENDABLE, Types.BIGINT);
+            addCredit.registerOutParameter(ADD_CREDIT_SPENDABLE + 1, Types.BIGINT);
             reportUsage = mainConnection.prepareCall(CALL_REPORT_QUOTA_USAGE);
             reportUsage.registerOutParameter(6, Types.INTEGER);
             reportUsage.registerOutParameter(7, Types.VARCHAR);
+            reportUsage.registerOutParameter(REPORT_USAGE_SPENDABLE, Types.BIGINT);
+            reportUsage.registerOutParameter(REPORT_USAGE_SPENDABLE + 1, Types.BIGINT);
 
             while (endtimeMs > System.currentTimeMillis()) {
 
@@ -797,6 +804,7 @@ public abstract class BaseChargingDemo {
             addCredit.setLong(2, extraCredit);
             addCredit.setString(3, "AddCreditOnShortage_" + pid + "_" + txId + "_" + System.currentTimeMillis());
             addCredit.execute();
+            updateUserBalance(users[randomuser], addCredit, ADD_CREDIT_SPENDABLE);
             shc.reportLatency(BaseChargingDemo.ADD_CREDIT, startMs, "ADD_CREDIT", 2000);
 
         } else {
@@ -812,10 +820,36 @@ public abstract class BaseChargingDemo {
             reportUsage.setLong(4, randomuser);
             reportUsage.setString(5, "ReportQuotaUsage_" + pid + "_" + txId + "_" + System.currentTimeMillis());
             reportUsage.execute();
+            updateUserBalance(users[randomuser], reportUsage, REPORT_USAGE_SPENDABLE);
             shc.reportLatency(BaseChargingDemo.REPORT_QUOTA_USAGE, startMs, "REPORT_QUOTA_USAGE", 2000);
         }
 
         users[randomuser].endTran();
+    }
+
+    /**
+     * Copy the spendable balance and reservation returned by AddCredit / ReportQuotaUsage
+     * into our client-side view of the user, so the next transaction for them knows
+     * whether to top up or how much to report as used. NULL means 'unchanged'.
+     *
+     * @param user
+     * @param statement      a statement that has just been executed
+     * @param spendableIndex position of p_spendable_balance; p_currently_reserved follows it
+     * @throws SQLException
+     */
+    static void updateUserBalance(UserTransactionState user, PreparedStatement statement, int spendableIndex)
+            throws SQLException {
+        final CallableStatement cs = (CallableStatement) statement;
+
+        final long spendable = cs.getLong(spendableIndex);
+        if (!cs.wasNull()) {
+            user.spendableBalance = spendable;
+        }
+
+        final long reserved = cs.getLong(spendableIndex + 1);
+        if (!cs.wasNull()) {
+            user.currentlyReserved = reserved;
+        }
     }
 
     /**
