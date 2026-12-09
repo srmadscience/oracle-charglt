@@ -377,6 +377,7 @@ public abstract class BaseChargingDemo {
 
             // How many transactions we've done...
             int tranCount = 0;
+            int sentCount = 0;
             int inFlightCount = 0;
 
             CallableStatement getAndLock = mainConnection.prepareCall("{call GetAndLockUser(?,?,?,?)}");
@@ -416,6 +417,7 @@ public abstract class BaseChargingDemo {
                     inFlightCount++;
 
                 } else {
+                    sentCount++;
 
                     if (workercount == 0) {
                         doKVtransaction(userCount, jsonsize, deltaProportion, userState, oursession, getAndLock, startMs, r, updateLockedUser, gson);
@@ -447,7 +449,7 @@ public abstract class BaseChargingDemo {
 
             }
 
-            msg(tranCount + " transactions done...");
+            msg(sentCount + " transactions sent (" + inFlightCount + " more skipped because the user had one in flight)...");
             msg("All entries in queue, waiting for it to drain...");
 
             msg("Draining queue");
@@ -458,7 +460,7 @@ public abstract class BaseChargingDemo {
             //mainConnection.drain();
             msg("Queue drained...");
 
-            long transactionsPerMs = tranCount / (System.currentTimeMillis() - startMsRun);
+            long transactionsPerMs = sentCount / (System.currentTimeMillis() - startMsRun);
             msg("processed " + transactionsPerMs + " entries per ms while doing transactions...");
 
             long lockFailCount = 0;
@@ -474,7 +476,8 @@ public abstract class BaseChargingDemo {
             msg(shc.getCounter("DELTA_UPDATE") + " delta updates");
             msg(shc.getCounter("SQL_ERROR") + " failed calls");
 
-            tps = tranCount;
+            // Count only the calls sent to the database, not the skipped ones
+            tps = sentCount;
             tps = tps / (System.currentTimeMillis() - startMsRun);
             tps = tps * 1000;
 
