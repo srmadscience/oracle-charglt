@@ -194,8 +194,14 @@ CREATE OR REPLACE PROCEDURE AddCredit(
   p_extra_credit  IN  NUMBER,
   p_txnId         IN  VARCHAR2,
   p_status_byte   OUT NUMBER,
-  p_status_string OUT VARCHAR2
+  p_status_string OUT VARCHAR2,
+  -- What the user can still spend, and what this call left reserved for the session.
+  -- NULL means unchanged.
+  p_spendable_balance  OUT NUMBER,
+  p_currently_reserved OUT NUMBER
 ) IS
+  l_balance          NUMBER(19);
+  l_allocated_amount NUMBER(19);
   l_found_userid NUMBER(19);
   l_found_txn_id VARCHAR2(128);
 BEGIN
@@ -223,7 +229,16 @@ BEGIN
     IF l_found_userid IS NOT NULL THEN
       UPDATE user_table
       SET user_balance = user_balance + p_extra_credit
+      WHERE userid = p_userid
+      RETURNING user_balance INTO l_balance;
+
+      SELECT NVL(SUM(allocated_amount), 0)
+      INTO l_allocated_amount
+      FROM user_usage_table
       WHERE userid = p_userid;
+
+      -- Tell the client what it can now spend. AddCredit doesn't change reservations.
+      p_spendable_balance := l_balance - l_allocated_amount;
 
       INSERT INTO user_recent_transactions
         (userid, user_txn_id, txn_time, approved_amount, spent_amount, purpose)
@@ -255,7 +270,11 @@ CREATE OR REPLACE PROCEDURE ReportQuotaUsage(
   p_sessionid     IN  NUMBER,
   p_txnId         IN  VARCHAR2,
   p_status_byte   OUT NUMBER,
-  p_status_string OUT VARCHAR2
+  p_status_string OUT VARCHAR2,
+  -- What the user can still spend, and what this call left reserved for the session.
+  -- NULL means unchanged.
+  p_spendable_balance  OUT NUMBER,
+  p_currently_reserved OUT NUMBER
 ) IS
   l_found_userid     NUMBER(19);
   l_found_txn_id     VARCHAR2(128);
@@ -327,6 +346,10 @@ BEGIN
       UPDATE user_table
       SET user_balance = user_balance + l_amount_spent
       WHERE userid = p_userid;
+
+      -- Tell the client what it can still spend, so it knows when to AddCredit
+      p_spendable_balance  := l_available_credit - l_offered_credit;
+      p_currently_reserved := l_offered_credit;
 
       IF l_offered_credit > 0 THEN
         INSERT INTO user_usage_table (userid, allocated_amount, sessionid, lastdate)
