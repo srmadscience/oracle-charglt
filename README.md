@@ -164,6 +164,10 @@ Example — 100 users, 1 tpms, 60 seconds, stats every 15 seconds, 100-byte JSON
 10.13.1.101 100 1 60 15 100 50 charglt charglt 0
 ```
 
+Until 8 December 2026 the Key-Value benchmark never marked a user's call as finished, so after their first
+call each user was skipped for the rest of the run. Almost no updates were done, and the reported TPS counted
+the skipped calls; Key-Value results from before then are overstated.
+
 ### Delete data — DeleteChargingDemoData
 
 ```
