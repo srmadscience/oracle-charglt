@@ -479,8 +479,8 @@ public abstract class BaseChargingDemo {
             msg(shc.getCounter("DELTA_UPDATE") + " delta updates");
             msg(shc.getCounter("SQL_ERROR") + " failed calls");
 
-            // Count only the calls sent to the database, not the skipped ones
-            tps = sentCount;
+            // Count only the calls the database carried out: not the skipped ones, nor the failed ones
+            tps = sentCount - shc.getCounter("SQL_ERROR");
             tps = tps / (System.currentTimeMillis() - startMsRun);
             tps = tps * 1000;
 
@@ -776,7 +776,8 @@ public abstract class BaseChargingDemo {
                 + inFlightCount + " more skipped because the user had one in flight)");
 
         // Count only the calls actually sent to the database, not the skipped ones.
-        double tps = sentCount;
+        // Failed calls don't count either
+        double tps = sentCount - shc.getCounter("SQL_ERROR");
         tps = tps / (elapsedTimeMs / 1000);
 
         msg("TPS = " + tps);
