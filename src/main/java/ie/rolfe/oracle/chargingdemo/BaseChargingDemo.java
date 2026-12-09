@@ -421,6 +421,8 @@ public abstract class BaseChargingDemo {
                         doKVtransaction(userCount, jsonsize, deltaProportion, userState, oursession, getAndLock, startMs, r, updateLockedUser, gson);
                         userState[oursession].endTran();
                     } else {
+                        // Mark the user busy now, not when a worker picks the request up, so it isn't queued twice
+                        userState[oursession].startTran();
                         KVRequest request = new KVRequest(userCount, jsonsize, deltaProportion, userState, oursession, startMs, r, gson);
                         // Each session has its own worker (was userCount % workercount, which sent
                         // every request to the same worker).
@@ -470,6 +472,7 @@ public abstract class BaseChargingDemo {
             msg(lockFailCount + " lock attempt failures");
             msg(shc.getCounter("FULL_UPDATE") + " full updates");
             msg(shc.getCounter("DELTA_UPDATE") + " delta updates");
+            msg(shc.getCounter("SQL_ERROR") + " failed calls");
 
             tps = tranCount;
             tps = tps / (System.currentTimeMillis() - startMsRun);
@@ -770,6 +773,7 @@ public abstract class BaseChargingDemo {
 
         msg("Add Credit calls = " + shc.getCounter("ADD_CREDIT"));
         msg("Report Usage calls = " + shc.getCounter("REPORT_USAGE"));
+        msg("Failed calls = " + shc.getCounter("SQL_ERROR"));
         msg("Skipped because transaction was in flight = " + inFlightCount);
 
         reportRunLatencyStats(tpMs, tps);
